@@ -1,0 +1,160 @@
+# 意图目录 - 单一事实源
+# 新增业务域 intent 只需在此添加 + Milvus 建 collection + 加 prompt 模板
+
+intents:
+  # ============ 售后服务 ============
+  - id: intent_aftersales_troubleshoot
+    name: 故障排查
+    description: 用户报告产品故障/错误码,需要排查步骤
+    domain: AFTERSALES
+    keywords:
+      - 错误码
+      - 故障
+      - 报错
+      - 不能用
+      - 无法开机
+      - 不工作
+    examples:
+      - "产品A错误码 E102"
+      - "我的设备无法开机"
+      - "屏幕显示 ERR-203 怎么办"
+    representative_queries:
+      - "产品A 错误码 E102 是什么意思"
+      - "设备无法开机"
+      - "屏幕报错 ERR-203"
+    required_slots:
+      - name: errorCode
+        description: 错误码或故障现象
+        clarifying_question: "请问具体的错误码或故障现象是什么?"
+      - name: productModel
+        description: 产品型号
+        clarifying_question: "请问产品型号是什么?"
+
+  - id: intent_aftersales_usage
+    name: 使用咨询
+    description: 用户询问产品的使用方法
+    domain: AFTERSALES
+    keywords:
+      - 怎么用
+      - 使用方法
+      - 操作
+      - 设置
+    examples:
+      - "产品A怎么连接 WiFi"
+      - "如何重置设备"
+    representative_queries:
+      - "产品A怎么连接 WiFi"
+      - "如何重置设备"
+      - "怎么设置定时开关机"
+    required_slots:
+      - name: productModel
+        description: 产品型号
+        clarifying_question: "请问产品型号是什么?"
+
+  - id: intent_aftersales_return
+    name: 退货咨询
+    description: 用户咨询退货流程
+    domain: AFTERSALES
+    keywords:
+      - 退货
+      - 退款
+      - 退换
+      - 7天无理由
+    examples:
+      - "我要退货"
+      - "订单 12345 怎么退款"
+    representative_queries:
+      - "我要退货"
+      - "怎么申请退款"
+      - "7天无理由退货流程"
+    required_slots:
+      - name: orderId
+        description: 订单号
+        clarifying_question: "请提供订单号"
+      - name: reason
+        description: 退货原因
+        clarifying_question: "请说明退货原因"
+
+  # ============ 技术服务 ============
+  - id: intent_tech_doc
+    name: 技术文档查询
+    description: 查询技术文档、API 手册
+    domain: TECH
+    keywords:
+      - API
+      - 接口
+      - 文档
+      - SDK
+      - 集成
+    examples:
+      - "你们的 API 怎么调用"
+      - "SDK 在哪里下载"
+    representative_queries:
+      - "API 文档"
+      - "SDK 下载"
+      - "集成指南"
+      - "调用示例"
+    required_slots: []
+
+  - id: intent_tech_arch
+    name: 架构咨询
+    description: 系统架构、技术选型咨询
+    domain: TECH
+    keywords:
+      - 架构
+      - 选型
+      - 方案
+      - 高可用
+    examples:
+      - "建议用什么消息队列"
+      - "高并发架构怎么设计"
+    representative_queries:
+      - "架构建议"
+      - "技术选型"
+      - "系统设计"
+    required_slots: []
+
+  # ============ 产品咨询 ============
+  - id: intent_product_spec
+    name: 产品规格咨询
+    description: 询问产品参数、规格
+    domain: PRODUCT
+    keywords:
+      - 规格
+      - 参数
+      - 配置
+      - 性能
+    examples:
+      - "产品A的内存多大"
+      - "X100 支持哪些接口"
+    representative_queries:
+      - "产品规格"
+      - "X100 参数"
+      - "支持哪些接口"
+    required_slots:
+      - name: productModel
+        description: 产品型号
+        clarifying_question: "请问要咨询哪个产品型号?"
+
+  - id: intent_product_price
+    name: 产品价格咨询
+    description: 询问产品价格、优惠
+    domain: PRODUCT
+    keywords:
+      - 价格
+      - 多少钱
+      - 报价
+      - 优惠
+      - 折扣
+    examples:
+      - "产品A多少钱"
+      - "X100 现在有优惠吗"
+    representative_queries:
+      - "产品价格"
+      - "X100 多少钱"
+      - "最新优惠"
+    needs_web_search: true
+    required_slots:
+      - name: productModel
+        description: 产品型号
+        clarifying_question: "请问要查询哪个产品?"

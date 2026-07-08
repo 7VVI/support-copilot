@@ -1,0 +1,95 @@
+# ========== docker-compose-deploy.yml:生产部署编排 ==========
+# 一键启动:应用 + Redis(数据持久化)
+#
+# 使用:
+#   1. 准备 .env 文件(从 .env.example 复制并填入 API Key)
+#   2. docker compose -f docker-compose-deploy.yml up -d --build
+#   3. 访问 http://localhost:8080
+#   4. 查看日志:docker compose -f docker-compose-deploy.yml logs -f app
+#   5. 关闭:docker compose -f docker-compose-deploy.yml down
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: support-copilot:latest
+    container_name: support-copilot-app
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-8080}:8080"
+    environment:
+      # ====== Spring / Server ======
+      - SPRING_PROFILES_ACTIVE=${SPRING_PROFILES_ACTIVE:-prod}
+
+      # ====== Redis(走同一 compose 网络的 redis 容器) ======
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-}
+      - SPRING_DATA_REDIS_HOST=redis
+      - SPRING_DATA_REDIS_PORT=6379
+
+      # ====== LLM API Keys(必填) ======
+      - AI_DASHSCOPE_API_KEY=${AI_DASHSCOPE_API_KEY}
+      - ZHIPU_KB_API_KEY=${ZHIPU_KB_API_KEY}
+      - ZHIPU_API_KEY=${ZHIPU_API_KEY:-}
+
+      # ====== 知识库 ID(可选,逗号分隔) ======
+      - ZHIPU_KB_ID_1=${ZHIPU_KB_ID_1:-}
+
+      # ====== 品牌/客服(可选) ======
+      - AGENT_BRAND_ASSISTANT_NAME=${AGENT_BRAND_ASSISTANT_NAME:-小达}
+      - AGENT_BRAND_SUPPORT_HOTLINE=${AGENT_BRAND_SUPPORT_HOTLINE:-}
+
+      # ====== JVM 调优 ======
+      - JAVA_OPTS=${JAVA_OPTS:--XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0}
+    depends_on:
+      redis:
+        condition: service_healthy
+    volumes:
+      # 应用日志持久化(便于排查)
+      - app_logs:/app/logs
+    networks:
+      - support-net
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+
+  redis:
+    image: redis:7-alpine
+    container_name: support-copilot-redis
+    restart: unless-stopped
+    # 开启 AOF 持久化,密码可选
+    command: >
+      sh -c "
+      if [ -n \"$$REDIS_PASSWORD\" ]; then
+        redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\";
+      else
+        redis-server --appendonly yes;
+      fi"
+    environment:
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-}
+    volumes:
+      - redis_data:/data
+    networks:
+      - support-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    # 默认不对外暴露端口(仅 compose 内部网络可见);
+    # 如需从宿主机调试,取消下行注释:
+    # ports:
+    #   - "6379:6379"
+
+volumes:
+  app_logs:
+  redis_data:
+
+networks:
+  support-net:
+    driver: bridge

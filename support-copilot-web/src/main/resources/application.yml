@@ -1,0 +1,181 @@
+spring:
+  application:
+    name: support-copilot
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
+  autoconfigure:
+    exclude:
+      - org.springframework.ai.vectorstore.milvus.autoconfigure.MilvusVectorStoreAutoConfiguration
+      # OpenAI starter 注册 OpenAiChatModel 与 DashScope 的 ChatModel 冲突 (NoUniqueBean);
+      # 其余 Audio/Image/Embedding/Moderation AutoConfig 也要求 spring.ai.openai.api-key,
+      # 未配置时启动失败。openai-compat 由 FallbackChatModel 内部按 provider 配置本地构造,无需 auto-config。
+      - org.springframework.ai.model.openai.autoconfigure.OpenAiChatAutoConfiguration
+      - org.springframework.ai.model.openai.autoconfigure.OpenAiAudioSpeechAutoConfiguration
+      - org.springframework.ai.model.openai.autoconfigure.OpenAiAudioTranscriptionAutoConfiguration
+      - org.springframework.ai.model.openai.autoconfigure.OpenAiEmbeddingAutoConfiguration
+      - org.springframework.ai.model.openai.autoconfigure.OpenAiImageAutoConfiguration
+      - org.springframework.ai.model.openai.autoconfigure.OpenAiModerationAutoConfiguration
+  ai:
+    mcp:
+      client:
+        sse:
+          connections:
+            # 内部商城系统 MCP server —— 实际地址在 dev/prod profile 中覆盖
+            mall-system:
+              url: ${MALL_MCP_URL:http://mall-system.internal/mcp}
+  freemarker:
+    template-loader-path: classpath:/templates/
+    suffix: .ftlh
+    enabled: true
+    cache: false  # 开发期关闭,改模板即时生效;生产可设 true 提升性能
+    settings:
+      output_format: HTMLOutputFormat  # 自动 HTML 转义,防 XSS
+      default_encoding: UTF-8
+      number_format: computer
+
+server:
+  port: 8080
+  servlet:
+    encoding:
+      charset: UTF-8
+      force: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: never
+
+# 业务参数占位 (实际值在 dev/prod profile 中)
+agent:
+  brand:
+    assistant-name: support-copilot    # 助手名字,会进入 system prompt
+    company-name: ""                  # 服务的公司名,空则不强插
+    support-hotline: ""               # 客服热线,空则不带号码
+    # 能力描述:OOD 闲聊/超出范围时回复用。多行文本。
+    capabilities-description: |
+      售后:产品使用咨询、故障排查、退货咨询、说明书查询;
+      技术:技术文档查询、API 集成、安装指导、参数配置;
+      产品:产品规格、功能特性、技术参数。
+  intent:
+    catalog-path: classpath:intent-catalog.yaml
+    l3:
+      model: qwen-turbo     # 意图识别用快的小模型,降本提速
+      temperature: 0.1      # 低 temperature 换确定性
+    layer:
+      l1:
+        enabled: true   # 规则匹配
+      l2:
+        enabled: false   # 向量检索
+      l3:
+        enabled: true   # LLM 分类(dev/test 环境可关掉省 token)
+  draft:
+    strategy: llm        # llm (default) | stub
+    temperature: 0.3     # domain ChatClient(aftersales/tech/product)生成回复的温度,低值换稳定性
+  reflection:
+    strategy: llm        # llm (default) | stub
+    enabled: true
+    pass-score: 7.0
+    max-retry: 0        # reflection 触发的重写循环上限;0=禁用(初稿一次过),避免 LLM 过度挑刺让答案越改越短
+    enabled-domains:
+      - PRODUCT
+      - TECH
+  graph:
+    retrieval:
+      pool-size: 8
+      timeout-ms: 6000      # 单批 RAG+Web 总等待。每路 HTTP 已有 5s 读超时兜底,这里 6s 防止慢尾拖死整批
+      parallel-enabled: true
+      merge-top-k: 10
+      simhash:
+        enabled: true
+        threshold: 3
+      multi-query:
+        enabled: true
+        count: 3
+        temperature: 0.2
+  dialog:
+    memory:
+      store: redis          # redis (default) | in-memory (测试环境无 Redis 时)
+      max-messages: 50      # ChatMemory 窗口大小,50 条 = 25 轮对话
+  # ════════════════════════════════════════════════════════════════════
+  # ChatModel 多层降级配置
+  # ════════════════════════════════════════════════════════════════════
+  # 主 LLM(DashScope)不可用时,自动按下面三层顺序降级:
+  #   Layer 1: 同一 model 重试 max-attempts 次,指数退避 + 抖动
+  #   Layer 2: 同家换 model(如 qwen-max → qwen-plus)
+  #   Layer 3: 换厂家(切到 OpenAI 兼容协议)
+  # 三层全部失败 → 抛 FallbackException → 调用方现有的 stub fallback 接管
+  #   (LlmDraftStrategy→StubDraftStrategy、OodHandler→模板、
+  #    L3LlmClassifier→低置信度、Reflection→passthrough 8.0、
+  #    QueryRewriteNode→原 query)
+  #
+  # ——— 启用 / 禁用 ———
+  # enabled: true (默认)  走降级链
+  # enabled: false        直接走 stub fallback,适合本地离线开发
+  # 也可用环境变量 AGENT_CHAT_MODEL_FALLBACK_ENABLED 覆盖
+  #
+  # ——— 关键环境变量(部署时必配) ———
+  # FALLBACK_OPENAI_API_KEY   备用 provider 的 API key(空 → Layer 3 自动剔除)
+  # FALLBACK_OPENAI_BASE_URL  OpenAI 兼容协议的 baseUrl,默认 https://api.deepseek.com
+  #                           可改为 Moonshot/Zhipu/自建 vLLM 等任意兼容端点
+  # FALLBACK_OPENAI_MODEL     备用 model 名,默认 deepseek-chat
+  #
+  # ——— 如何加一条新的 chain(如新引入 qwen-long 做 reply) ———
+  # 1. 在 chains: 下加一个 key,如 qwen-long
+  # 2. 列出候选 [{provider: dashscope, model: qwen-long}, {provider: dashscope, model: qwen-plus}, ...]
+  # 3. provider 必须出现在 providers: map 里(dashscope 内置,其它自定义)
+  # 4. ChatClient 调用时用 ChatOptions.builder().model("qwen-long").build() 显式指定
+  # 未配 chain 的 model 走 passthrough(直接调 DashScope 一次,不降级),日志 WARN 提示
+  #
+  # ——— 启动后如何确认生效 ———
+  # 启动日志应看到:
+  #   "ChatModelFallbackAutoConfiguration - building FallbackChatModel, primaryDefault=qwen-max"
+  #   "openai-compat provider not configured (api-key blank), chain degraded"  ← 没配 key 时
+  # 降级触发时(WARN 级别,可 grep):
+  #   "FallbackChatModel candidate=dashscope/qwen-max attempt=0 failed latencyMs=... err=..."
+  #   "FallbackChatModel recovered at candidate=dashscope/qwen-plus attempt=0 latencyMs=..."
+  # ════════════════════════════════════════════════════════════════════
+  chat-model:
+    fallback:
+      enabled: true                   # 总开关;enabled=false 跳过降级直接走 stub
+      primary-default-model: qwen-max # ChatClient 没显式指定 model 时用这条 chain
+      retry:
+        max-attempts: 2               # 每档候选最多重试次数(不含首次);0=只试一次
+        initial-backoff-ms: 500       # 首次重试前等 500ms
+        multiplier: 2.0               # 指数退避倍数:500ms → 1s → 2s
+        jitter-ms: 200                # 每次退避加 [0,200)ms 抖动,避免同步重试
+        retryable-exceptions:         # 只有这些异常才重试;其它(4xx/参数错/NPE)直接切档
+          - java.net.SocketTimeoutException
+          - org.springframework.web.client.HttpServerErrorException
+          - org.springframework.web.client.ResourceAccessException
+      # 每条 chain 是 "请求时 ChatClient 指定的 model 名" → [候选档位列表]
+      # 候选按顺序尝试:第一个是主,后面依次是 Layer 2/3 降级
+      chains:
+        qwen-max:                     # 主回复 chain:售后/技术/产品/反思/OOD/重写 共 6 个 ChatClient 共用
+          - provider: dashscope
+            model: qwen-max
+          - provider: dashscope
+            model: qwen-plus
+          - provider: openai-compat
+            model: ${FALLBACK_OPENAI_MODEL:deepseek-chat}
+        qwen-turbo:                   # 意图识别 chain:速度快,失败时降到 qwen-plus 再到外部
+          - provider: dashscope
+            model: qwen-turbo
+          - provider: dashscope
+            model: qwen-plus
+          - provider: openai-compat
+            model: ${FALLBACK_OPENAI_MODEL:deepseek-chat}
+      # provider 池:dashscope 内置(由 starter 装配的 ChatModel bean),其它在这里声明
+      # api-key 留空 → 启动时该 provider 自动从所有 chain 末尾剔除,INFO 日志一行
+      providers:
+        openai-compat:
+          base-url: ${FALLBACK_OPENAI_BASE_URL:https://api.deepseek.com}
+          api-key: ${FALLBACK_OPENAI_API_KEY:}    # 空 → Layer 3 禁用,降级链退化为 [qwen-max → qwen-plus]
+
+logging:
+  level:
+    com.hmoob.supportcopilot: INFO
+    org.springframework: WARN

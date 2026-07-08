@@ -1,0 +1,32 @@
+# Maven
+target/
+*.class
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.settings/
+.classpath
+.project
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Env
+.env
+.env.local
+*.local
+
+# 本地 profile(含真实密钥,不提交)
+application-local.yml
+application-local.properties
+
+# Build
+build/
+dist/

@@ -1,0 +1,40 @@
+# ========== .dockerignore:减小 build context,加速镜像构建 ==========
+# Git
+.git
+.gitignore
+.gitattributes
+
+# 构建产物
+**/target/
+**/*.class
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.eclipse/
+.settings/
+.classpath
+.project
+
+# 日志与临时文件
+**/*.log
+**/logs/
+**/*.tmp
+**/*.swp
+
+# 文档(不进镜像)
+docs/
+*.md
+LICENSE
+
+# 测试相关(运行时不需要)
+**/src/test/
+
+# Docker 自身(避免循环拷贝)
+Dockerfile
+docker-compose*.yml
+.dockerignore
+
+# 本地数据卷
+**/data/

@@ -1,0 +1,78 @@
+# 本地开发环境
+# - 关闭所有外部依赖 (Milvus/Redis/PG 可选启动)
+# - 用 Stub Provider,不联网
+
+spring:
+  ai:
+    dashscope:
+      api-key: ${AI_DASHSCOPE_API_KEY:}
+      model: ${AI_DASHSCOPE_MODEL:qwen-max}   # qwen-plus / qwen-turbo / qwen-max
+  vectorstore:
+    milvus:
+      client:
+        host: "127.0.0.1"
+        port: 19530
+        username: "root"
+        password: "milvus"
+      databaseName: "default"
+      collectionName: "vector_store"
+      embeddingDimension: 1536
+      indexType: IVF_FLAT
+      metricType: COSINE
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:123456}
+      database: 14
+      timeout: 10000
+agent:
+  brand:
+    assistant-name: 小达
+    company-name: 百度
+    support-hotline: "400-xxx-xxxx"
+  search:
+    preferred-order:
+      - zhipu   # Tavily / ZhiPu 未配置 API key 时降级到 stub
+    tavily:
+      api-key: ${TAVILY_API_KEY:}
+      timeout-ms: 5000
+    zhipu:
+      api-key: ${ZHIPU_API_KEY:}
+      search-engine: search_std        # search_std / search_pro / search_pro_sogou / search_pro_quark
+      search-intent: true
+      content-size: ""
+      search-recency-filter: ""
+  rag:
+    chunk-size: 512
+    chunk-overlap: 64
+    retrieve-top-k: 20
+    rerank-top-k: 5
+    similarity-threshold: 0.55
+    retriever: zhipu        # zhipu | (不设则无 RAG retriever;Milvus 走 agent.intent.l2.impl)
+    zhipu:
+      api-key: ${ZHIPU_KB_API_KEY:}
+      base-url: https://open.bigmodel.cn/api/llm-application/open/knowledge
+      knowledge-ids:
+        - ${ZHIPU_KB_ID_1:}
+      top-k: 8
+      top-n: 10
+      recall-method: mixed
+      recall-ratio: 80
+      rerank-status: false
+  intent:
+    layer:
+      l1:
+        enabled: true   # 规则匹配
+      l2:
+        enabled: false  # 向量检索
+      l3:
+        enabled: true   # LLM 分类(dev/test 环境可关掉省 token)
+  chat-model:
+    fallback:
+      enabled: true
+      # FALLBACK_OPENAI_API_KEY 在 dev 环境通过环境变量注入;
+      # 未注入时启动期自动剔除 openai-compat 候选,降级链退化为 [qwen-max → qwen-plus]
+logging:
+  level:
+    com.hmoob.supportcopilot: DEBUG

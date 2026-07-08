@@ -1,0 +1,53 @@
+# ========== application-prod.yml:生产环境配置(容器部署) ==========
+# 由 docker-compose-deploy.yml 通过 SPRING_PROFILES_ACTIVE=prod 激活。
+# 关键差异:
+#   - Redis 指向容器网络的 redis 主机(docker compose 服务名)
+#   - 日志级别收敛为 INFO
+#   - Freemarker 模板缓存开启
+
+spring:
+  data:
+    redis:
+      host: ${REDIS_HOST:redis}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      database: ${REDIS_DB:0}
+      timeout: 10000
+      lettuce:
+        pool:
+          max-active: 16
+          max-idle: 8
+          min-idle: 2
+          max-wait: 5000ms
+
+  freemarker:
+    cache: true  # 生产开启模板缓存,提升渲染性能
+
+# 容器内一般不需要 ANSI 颜色,关掉减少日志噪声
+server:
+  port: ${SERVER_PORT:8080}
+
+# 日志:生产收敛为 INFO,只对关键路径开 DEBUG
+logging:
+  level:
+    root: INFO
+    com.hmoob.supportcopilot: INFO
+    org.springframework.web: WARN
+    com.alibaba.cloud.ai: WARN
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"
+
+# 生产环境关闭 actuator 敏感端点(只留 health/info)
+agent:
+  chat-model:
+    fallback:
+      enabled: true
+      # 生产环境 FALLBACK_OPENAI_API_KEY 必须配,部署前 CI 校验非空
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never

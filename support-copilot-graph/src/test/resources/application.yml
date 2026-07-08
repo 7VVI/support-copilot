@@ -1,0 +1,37 @@
+spring:
+  application:
+    name: support-copilot-graph-test
+  autoconfigure:
+    exclude:
+      - org.springframework.ai.vectorstore.milvus.autoconfigure.MilvusVectorStoreAutoConfiguration
+
+agent:
+  intent:
+    catalog-path: classpath:intent-catalog.yaml
+  rag:
+    chunk-size: 512
+    chunk-overlap: 64
+    retrieve-top-k: 20
+    rerank-top-k: 5
+    similarity-threshold: 0.55
+  search:
+    impl: stub   # 测试默认用 stub;不设则 StubWebSearchProvider 不会装配(matchIfMissing=false)
+    preferred-order:
+      - stub
+  reflection:
+    enabled: true
+    pass-score: 7.0
+    max-retry: 2
+    enabled-domains:
+      - PRODUCT
+      - TECH
+  graph:
+    retrieval:
+      pool-size: 4
+      timeout-ms: 5000
+      parallel-enabled: true
+
+logging:
+  level:
+    com.hmoob.supportcopilot: INFO
+    org.springframework: WARN
